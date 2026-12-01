@@ -1,0 +1,63 @@
+groups:
+  - name: application_availability
+    rules:
+      - alert: InstanceDown
+        expr: up == 0
+        for: 30s
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Target {{ $labels.instance }} ({{ $labels.job }}) is down"
+          description: "Prometheus cannot scrape {{ $labels.job }} at {{ $labels.instance }} for more than 30 seconds."
+
+      - alert: AppHealthDegraded
+        expr: app_health_status{job="sample-app"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          team: backend
+        annotations:
+          summary: "Sample application reported degraded health"
+          description: "The /health check metric app_health_status on {{ $labels.instance }} has been 0 for over 30 seconds."
+
+  - name: application_performance_and_errors
+    rules:
+      - alert: HighErrorRate
+        expr: |
+          (
+            sum(rate(http_requests_total{job="sample-app",status=~"5.."}[2m]))
+            /
+            sum(rate(http_requests_total{job="sample-app"}[2m]))
+          ) > 0.05
+        for: 1m
+        labels:
+          severity: critical
+          team: backend
+        annotations:
+          summary: "High HTTP 5xx error rate (> 5%)"
+          description: "5xx error rate for sample-app is {{ $value | humanizePercentage }} over the last 2 minutes."
+
+      - alert: HighRequestLatencyP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(http_request_duration_seconds_bucket{job="sample-app"}[2m])) by (le)
+          ) > 0.5
+        for: 1m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "High P95 request latency (> 500ms)"
+          description: "95th percentile HTTP request latency is {{ $value | humanizeDuration }} over the last 2 minutes."
+
+      - alert: HighQueueDepth
+        expr: app_queue_depth{job="sample-app"} > 50
+        for: 1m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "Background queue depth exceeds threshold"
+          description: "app_queue_depth is currently {{ $value }} (threshold: 50)."

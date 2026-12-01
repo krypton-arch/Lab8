@@ -1,0 +1,66 @@
+global:
+  resolve_timeout: 1m
+  # --- Optional SMTP / Slack global defaults (uncomment & fill to use) ---
+  # smtp_smarthost: 'smtp.gmail.com:587'
+  # smtp_from: 'alertmanager@example.com'
+  # smtp_auth_username: 'alertmanager@example.com'
+  # smtp_auth_password: 'your-app-password'
+  # slack_api_url: 'https://hooks.slack.com/services/T000/B000/XXXX'
+
+route:
+  receiver: mock-webhook-default
+  group_by: ["alertname", "severity", "job"]
+  group_wait: 10s
+  group_interval: 30s
+  repeat_interval: 2m
+
+  routes:
+    - matchers:
+        - severity = "critical"
+      receiver: mock-webhook-critical
+      group_wait: 5s
+      repeat_interval: 1m
+
+    - matchers:
+        - severity = "warning"
+      receiver: mock-webhook-warning
+      group_wait: 15s
+      repeat_interval: 3m
+
+inhibit_rules:
+  # Suppress downstream application alerts when the instance itself is unreachable
+  - source_matchers:
+      - alertname = "InstanceDown"
+    target_matchers:
+      - alertname =~ "AppHealthDegraded|HighErrorRate|HighRequestLatencyP95|HighQueueDepth"
+    equal: ["job"]
+
+receivers:
+  - name: mock-webhook-default
+    webhook_configs:
+      - url: "http://alert-receiver:5001/webhook"
+        send_resolved: true
+
+  - name: mock-webhook-critical
+    webhook_configs:
+      - url: "http://alert-receiver:5001/webhook/critical"
+        send_resolved: true
+    # --- Optional Slack template ---
+    # slack_configs:
+    #   - channel: '#alerts-critical'
+    #     send_resolved: true
+    #     title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'
+    #     text: '{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+    # --- Optional Email template ---
+    # email_configs:
+    #   - to: 'oncall@example.com'
+    #     send_resolved: true
+
+  - name: mock-webhook-warning
+    webhook_configs:
+      - url: "http://alert-receiver:5001/webhook/warning"
+        send_resolved: true
+    # --- Optional Slack template ---
+    # slack_configs:
+    #   - channel: '#alerts-warnings'
+    #     send_resolved: true
